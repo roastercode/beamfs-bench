@@ -1,4 +1,4 @@
-.TH BEAMFS\-BENCH 1 "2026-10-14" "beamfs development tools" "beamfs development tools"
+.TH BEAMFS\-BENCH 1 "2026-12-10" "beamfs development tools" "beamfs development tools"
 .SH NAME
 beamfs\-bench \- measure beamfs under fault injection, and prove the lab
 was in a known state when it did
@@ -351,6 +351,10 @@ queries over the accumulated series.
 .TP
 .B version
 Version and build info.
+.TP
+.B lab
+Print the lab topology, where it was read from, and whether each node
+answers ssh. Needs neither sudo nor the checkpoint.
 .SH OPTIONS
 .TP
 .B \-\-no\-bell
@@ -482,11 +486,23 @@ reinstalling.
 Stay quiet for a whole shell. See
 .B THE BELL
 below.
+.TP
+.B BEAMFS_BENCH_LAB
+The lab topology, one line per node: name, role (master, usb or
+compute), machine, endpoint (host, or host:port for a node behind a
+tunnel), driver (local or agent) and libvirt domain. Default
+~/.config/beamfs-bench/lab when it exists, else the four VMs of
+.BR "THE LAB" .
 .SH THE LAB
 Four VMs on the hpcnet network: one master at 192.168.56.10 and three
 compute nodes at .11 through .13. The master carries a rootfs and the
 cluster /data and nothing else; each compute node carries those two plus
 five USB sticks and a scratch image.
+.PP
+That is the built-in topology. Another one, given by BEAMFS_BENCH_LAB,
+names other nodes, with a port for a node reached through a tunnel;
+.B beamfs\-bench lab
+prints the topology in use and probes each node.
 .PP
 That split is the isolation contract, and the pipeline refuses to start
 if it does not hold. A USB attached to the master would put a

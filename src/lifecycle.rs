@@ -21,13 +21,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// The 4 VMs managed by lifecycle. Order matches `cluster.rs::CLUSTER_NODES`.
-pub const VMS: &[(&str, &str)] = &[
-    ("beamfs-master",    "192.168.56.10"),
-    ("beamfs-compute01", "192.168.56.11"),
-    ("beamfs-compute02", "192.168.56.12"),
-    ("beamfs-compute03", "192.168.56.13"),
-];
+/// The domains lifecycle manages, as (domain, endpoint), in the
+/// topology's order (see `crate::topology`).
+#[must_use]
+pub fn vms() -> &'static [(&'static str, &'static str)] {
+    crate::topology::vms()
+}
 
 /// Network name in libvirt. Bridge = virbr1.
 pub const HPCNET: &str = "hpcnet";
@@ -75,7 +74,8 @@ pub(crate) fn virsh_sudo_lenient(args: &[&str]) -> (i32, String, String) {
 /// known to libvirt. No-op if already defined.
 pub fn define_missing_vms() -> Result<()> {
     println!("[lifecycle] Phase 1.1 - define missing VMs (if any)");
-    for (vm, _ip) in VMS {
+    crate::topology::require_local().map_err(|e| anyhow!(e))?;
+    for (vm, _ip) in vms() {
         let (rc, _, _) = virsh_sudo_lenient(&["domstate", vm]);
         if rc == 0 {
             println!("  {vm} : already defined");
@@ -98,7 +98,7 @@ pub fn define_missing_vms() -> Result<()> {
 /// destroy on a shut-off domain returns error; we tolerate it.
 pub fn destroy_all_vms() {
     println!("[lifecycle] Phase 1.2 - destroy all 4 VMs (aveugle)");
-    for (vm, _ip) in VMS {
+    for (vm, _ip) in vms() {
         let (rc, _stdout, stderr) = virsh_sudo_lenient(&["destroy", vm]);
         if rc == 0 {
             println!("  {vm} : destroyed");
@@ -136,7 +136,7 @@ pub fn start_network() -> Result<()> {
 /// Phase 1.4: start the 4 VMs.
 pub fn start_all_vms() -> Result<()> {
     println!("[lifecycle] Phase 1.4 - start all 4 VMs");
-    for (vm, _ip) in VMS {
+    for (vm, _ip) in vms() {
         let out = virsh_sudo(&["start", vm])
             .with_context(|| format!("virsh start {vm}"))?;
         println!("  {vm} : {out}");
@@ -152,8 +152,8 @@ pub fn wait_ssh_ready_parallel() -> Result<()> {
     // Shared progress mutex to prevent interleaved println from 4 threads
     let progress: Arc<Mutex<()>> = Arc::new(Mutex::new(()));
 
-    let mut handles = Vec::with_capacity(VMS.len());
-    for (vm, ip) in VMS {
+    let mut handles = Vec::with_capacity(vms().len());
+    for (vm, ip) in vms() {
         let vm = vm.to_string();
         let ip = ip.to_string();
         let progress = Arc::clone(&progress);
@@ -217,6 +217,7 @@ pub fn wait_ssh_ready_parallel() -> Result<()> {
 /// refusing the key read as four domains that never came up.
 pub(crate) fn ssh_probe(ip: &str, key_path: &str) -> bool {
     let out = Command::new("ssh")
+        .args(crate::topology::port_args(ip))
         .args([
             "-o", "BatchMode=yes",
             "-o", "StrictHostKeyChecking=no",
@@ -224,7 +225,7 @@ pub(crate) fn ssh_probe(ip: &str, key_path: &str) -> bool {
             "-o", "ConnectTimeout=2",
             "-o", "LogLevel=ERROR",
             "-i", key_path,
-            &format!("hpcadmin@{ip}"),
+            &format!("{}@{}", crate::lab::ssh_user(), crate::topology::host_of(ip)),
             "true",
         ])
         .stdout(std::process::Stdio::null())
@@ -285,6 +286,7 @@ pub(crate) fn last_probe_error(ip: &str) -> String {
 /// This guarantees the bench cannot run on a misconfigured cluster
 /// where transverse `RadFI` contamination would invalidate results.
 pub fn assert_isolation_architecture() -> Result<()> {
+    crate::topology::require_local().map_err(|e| anyhow!(e))?;
 
     println!("================================================================");
     println!(" beamfs-bench lifecycle - Phase 0: isolation pre-flight check");
@@ -302,14 +304,14 @@ pub fn assert_isolation_architecture() -> Result<()> {
     //   after. Invariant : the FS-test USB topology is symmetric across
     //   the 3 computes (5 USB per compute on Architecture C, total 15) ;
     //   the exact USB count is hardware-dependent and adaptive.
-    let strict_vms: &[(&str, &[&str])] = &[
-        ("beamfs-master", &["vda", "vdb"]),
-    ];
-    let usb_compute_vms: &[&str] = &[
-        "beamfs-compute01",
-        "beamfs-compute02",
-        "beamfs-compute03",
-    ];
+    let master_domain = crate::topology::master().domain.as_str();
+    let strict_vms: &[(&str, &[&str])] = &[(master_domain, &["vda", "vdb"])];
+    let compute_domains: Vec<&str> = crate::topology::nodes()
+        .iter()
+        .filter(|n| n.role != crate::topology::Role::Master)
+        .map(|n| n.domain.as_str())
+        .collect();
+    let usb_compute_vms: &[&str] = &compute_domains;
 
     let extract_disk_targets = |xml: &str| -> Vec<String> {
         let mut found: Vec<String> = xml.lines()

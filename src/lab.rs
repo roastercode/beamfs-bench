@@ -180,13 +180,14 @@ fn calc_ssh_user() -> String {
     from_env("BEAMFS_BENCH_SSH_USER", "hpcadmin")
 }
 
-/// The Yocto machine the cluster's four domains run.
+/// The Yocto machine the cluster's domains run.
 ///
-/// beamfs-master and beamfs-compute01 to 03 are aarch64 domains, and an
-/// image built for another machine does not boot on them.
+/// The one the topology names (see `crate::topology`), `qemuarm64` for
+/// the built-in cluster; an image built for another machine does not
+/// boot on them. `BEAMFS_BENCH_CLUSTER_MACHINE` still wins.
 #[must_use]
 fn calc_cluster_machine() -> String {
-    from_env("BEAMFS_BENCH_CLUSTER_MACHINE", "qemuarm64")
+    from_env("BEAMFS_BENCH_CLUSTER_MACHINE", crate::topology::machine())
 }
 
 

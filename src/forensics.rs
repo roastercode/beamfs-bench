@@ -105,7 +105,7 @@ pub fn pre_capture_all(nodes: &[ClusterNode], scope: Scope) -> Result<Vec<(Strin
 /// Start `perf record -a -g` in background on master only (for scope=full).
 /// Returns immediately; `stop_perf()` must be called before final capture.
 pub fn start_perf_master() -> Result<()> {
-    let ssh = ssh_for("192.168.56.10")?;
+    let ssh = ssh_for(&crate::topology::master().endpoint)?;
     // Wipe stale PID file before launch (idempotent).
     ssh.exec_lenient("sudo rm -f /tmp/beamfs-bench-perf.pid")?;
     // nohup + sleep 3600 = bounded duration; we'll SIGINT it before that.
@@ -123,7 +123,7 @@ pub fn start_perf_master() -> Result<()> {
 /// can race with our subsequent cat/scp and produce a 0-byte file or a
 /// "data size field is 0" error from `perf report`.
 pub fn stop_perf_master() -> Result<()> {
-    let ssh = ssh_for("192.168.56.10")?;
+    let ssh = ssh_for(&crate::topology::master().endpoint)?;
     // SIGINT to the exact PID, then bounded wait for process exit so perf
     // can complete its header finalize (perf_session__write_header runs
     // after main() returns). Validate via perf report --header-only;
@@ -261,7 +261,7 @@ fn capture_one_node(
     }
 
     // 5. RS journal SB hexdump (standard + full, master only)
-    if (scope == Scope::Standard || scope == Scope::Full) && hostname == "beamfs-master" {
+    if (scope == Scope::Standard || scope == Scope::Full) && hostname == crate::topology::master().name {
         let rs_cmd = r#"
             if mount | grep -q '/dev/vdb on /data type beamfs'; then
                 echo '--- /data beamfs state ---'
@@ -283,7 +283,7 @@ fn capture_one_node(
     }
 
     // 6. perf report (full only, master only)
-    if scope == Scope::Full && hostname == "beamfs-master" {
+    if scope == Scope::Full && hostname == crate::topology::master().name {
         let perf_cmd = "sudo perf report --stdio -i /tmp/beamfs-bench-perf.data 2>&1 | head -200";
         let perf = ssh.exec_lenient(perf_cmd).unwrap_or_else(|e|
             format!("perf report failed: {e:#}"));
@@ -338,7 +338,7 @@ pub fn write_crash_report(
         }
     }
 
-    let master_dmesg = run_dir.join("forensics-beamfs-master/dmesg.log");
+    let master_dmesg = run_dir.join(format!("forensics-{}/dmesg.log", crate::topology::master().name));
     if let Ok(log) = fs::read_to_string(&master_dmesg) {
         content.push_str("## Master dmesg tail (last 60 lines)\n\n```\n");
         let tail: Vec<&str> = log.lines().rev().take(60).collect();
@@ -349,7 +349,7 @@ pub fn write_crash_report(
         content.push_str("```\n\n");
     }
 
-    let master_counters = run_dir.join("forensics-beamfs-master/injector-counters.log");
+    let master_counters = run_dir.join(format!("forensics-{}/injector-counters.log", crate::topology::master().name));
     if let Ok(log) = fs::read_to_string(&master_counters) {
         content.push_str("## RadFI counters at end of run (master)\n\n```\n");
         content.push_str(&log);

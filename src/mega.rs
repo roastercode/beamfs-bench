@@ -150,11 +150,12 @@ fn capture_kernel_artifacts(build_dir: &Path) -> Result<()> {
     fs::create_dir_all(build_dir).context("create build dir")?;
     let cfg_cmd = format!(
         "ssh -i {key} -o StrictHostKeyChecking=no \
-         -o ConnectTimeout=5 {user}@{ip} \
+         -o ConnectTimeout=5 {port}{user}@{ip} \
          'sudo cat /proc/config.gz' 2>/dev/null",
         key = crate::lab::ssh_key(),
         user = crate::lab::ssh_user(),
-        ip = crate::cluster::CLUSTER_NODES[1].0,
+        ip = crate::topology::host_of(&crate::topology::usb().endpoint),
+        port = crate::topology::port_opt(&crate::topology::usb().endpoint),
     );
     if let Ok(out) = Command::new("bash").arg("-c").arg(&cfg_cmd).output() {
         if out.status.success() && !out.stdout.is_empty() {
@@ -163,11 +164,12 @@ fn capture_kernel_artifacts(build_dir: &Path) -> Result<()> {
     }
     let mod_cmd = format!(
         "ssh -i {key} -o StrictHostKeyChecking=no \
-         -o ConnectTimeout=5 {user}@{ip} \
+         -o ConnectTimeout=5 {port}{user}@{ip} \
          'sudo modinfo beamfs; echo ---; sudo modinfo emufi'",
         key = crate::lab::ssh_key(),
         user = crate::lab::ssh_user(),
-        ip = crate::cluster::CLUSTER_NODES[1].0,
+        ip = crate::topology::host_of(&crate::topology::usb().endpoint),
+        port = crate::topology::port_opt(&crate::topology::usb().endpoint),
     );
     if let Ok(out) = Command::new("bash").arg("-c").arg(&mod_cmd).output() {
         let _ = fs::write(build_dir.join("modinfo.txt"), out.stdout);
@@ -305,7 +307,7 @@ pub fn run(injector: &str) -> Result<i32> {
         let stamps = pipeline::verify_kernel_identity_in_vm()?;
         manifest.in_vm_kernel_stamp = stamps;
         pipeline::record(&mut manifest, "0.7_identity", 0);
-        let bootstrap_nodes: Vec<cluster::ClusterNode> = cluster::CLUSTER_NODES.iter()
+        let bootstrap_nodes: Vec<cluster::ClusterNode> = cluster::cluster_nodes().iter()
             .map(|(ip, hostname)| cluster::ClusterNode {
                 ip: ip.to_string(),
                 expected_hostname: hostname.to_string(),
@@ -346,7 +348,7 @@ pub fn run(injector: &str) -> Result<i32> {
     let cfg = analyse::AnalyseConfig {
         scope: Scope::Full,
         auto_confirm: true, dry_run: false, make_tarball: false,
-        vm_name: multifs::DEFAULT_VM_NAME.to_string(),
+        vm_name: multifs::default_vm_name().to_string(),
         bpftrace_host: false,
         injector: injector.to_string(),
         // L5 : verdicts captured in pipeline phase 0.0a above.
@@ -448,7 +450,7 @@ pub fn run(injector: &str) -> Result<i32> {
     // Phase 09: post-attack forensics
     let t0 = Instant::now();
     let rc = (|| -> Result<i32> {
-        let nodes: Vec<cluster::ClusterNode> = cluster::CLUSTER_NODES.iter()
+        let nodes: Vec<cluster::ClusterNode> = cluster::cluster_nodes().iter()
             .map(|(ip, hostname)| cluster::ClusterNode {
                 ip: ip.to_string(),
                 expected_hostname: hostname.to_string(),

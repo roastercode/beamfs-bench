@@ -68,6 +68,7 @@ mod scrub;
 mod ssh;
 mod synthesis;
 mod tindirect;
+mod topology;
 use beamfs_upstream::check as upstream;
 mod dose;
 mod perf;
@@ -315,6 +316,14 @@ enum Command {
     /// and an emerge. Any of the three can be skipped without a word,
     /// and the run then measures the build before.
     Checkpoint,
+
+    /// Show the lab topology a run would use, where it was read from
+    /// ($BEAMFS_BENCH_LAB, ~/.config/beamfs-bench/lab, or the built-in
+    /// four VMs), and whether each node answers ssh.
+    ///
+    /// Needs neither sudo nor the checkpoint: it reads the topology and
+    /// runs `ssh ... true` once per node, nothing else.
+    Lab,
 
     /// Multi-FS head-to-head bench under `RadFI` live injection.
     /// Targets 2 FS x 3 probabilities by default.
@@ -800,7 +809,7 @@ fn cmd_full(cfg: FullConfig) -> anyhow::Result<i32> {
 
     println!();
     println!("[full] Pre-deploying worker on all 4 nodes...");
-    let bootstrap_nodes: Vec<crate::cluster::ClusterNode> = crate::cluster::CLUSTER_NODES
+    let bootstrap_nodes: Vec<crate::cluster::ClusterNode> = crate::cluster::cluster_nodes()
         .iter()
         .map(|(ip, hostname)| crate::cluster::ClusterNode {
             ip: ip.to_string(),
@@ -845,7 +854,7 @@ fn cmd_full(cfg: FullConfig) -> anyhow::Result<i32> {
         auto_confirm,
         dry_run: false,
         make_tarball: !no_tarball,
-        vm_name: multifs::DEFAULT_VM_NAME.to_string(),
+        vm_name: multifs::default_vm_name().to_string(),
         bpftrace_host: bpftrace,
         injector: injector.clone(),
         usb_verdicts: usb_verdicts.clone(),
@@ -922,7 +931,7 @@ fn main() {
     // Session priming : sudo + GPG + ssh-agent caches populated once,
     // refreshed by keep-alive thread for the lifetime of the process.
     // Skipped for Version subcommand which performs no privileged I/O.
-    if !matches!(cli.command, Command::Version | Command::Checkpoint) {
+    if !matches!(cli.command, Command::Version | Command::Checkpoint | Command::Lab) {
         if let Err(e) = host_auth::prime_session() {
             eprintln!("beamfs-bench: session priming failed: {e:#}");
             std::process::exit(1);
@@ -931,7 +940,7 @@ fn main() {
 
     // Nothing is measured until the chain from this repository to the
     // installed binary agrees with itself.
-    if !matches!(cli.command, Command::Version | Command::Checkpoint) {
+    if !matches!(cli.command, Command::Version | Command::Checkpoint | Command::Lab) {
         if let Err(e) = checkpoint::gate() {
             eprintln!("beamfs-bench: {e}");
             std::process::exit(1);
@@ -940,7 +949,7 @@ fn main() {
 
     // Noted before the match consumes it: version returns at once and
     // ringing after it would only be noise.
-    let worth_ringing = !matches!(cli.command, Command::Version);
+    let worth_ringing = !matches!(cli.command, Command::Version | Command::Lab);
 
     let rc = match cli.command {
         Command::Version => cmd_version(),
@@ -949,6 +958,8 @@ fn main() {
             checkpoint::report();
             0
         }
+
+        Command::Lab => topology::report(),
 
         Command::Perf {
             regimes,
@@ -975,7 +986,7 @@ fn main() {
             let cfg = perf::PerfConfig {
                 fs_list: fs_mapping,
                 ssh_user: crate::lab::ssh_user().to_string(),
-                master_ip: "192.168.56.11".to_string(),
+                master_ip: crate::topology::usb().endpoint.clone(),
                 ssh_key_path: crate::lab::ssh_key().to_string(),
                 injector,
                 prob,
@@ -1052,7 +1063,7 @@ fn main() {
                 injector,
                 dry_run,
                 make_tarball: !no_tarball,
-                vm_name: multifs::DEFAULT_VM_NAME.to_string(),
+                vm_name: multifs::default_vm_name().to_string(),
                 bpftrace_host: bpftrace,
                 usb_verdicts,
             };

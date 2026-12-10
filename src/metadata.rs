@@ -151,7 +151,7 @@ fn write_synthesis(run_dir: &Path, observations: &[MetadataObservation]) -> Resu
     s.push_str("Mode: measurement instrument (factual observations only).\n\n");
 
     s.push_str("## Topology\n\n");
-    s.push_str("- compute01 (192.168.56.11) holds the 5 USB FS-test victims\n");
+    s.push_str(&format!("- {} ({}) holds the USB FS-test victims\n", crate::topology::usb().name, crate::topology::usb().endpoint));
     s.push_str("- master is orchestrator (R-isolation enforced)\n\n");
 
     s.push_str("## Observation matrix (5 FS x 4 scenarios = 20 records)\n\n");
@@ -214,8 +214,8 @@ pub fn run(injector: &str) -> Result<i32> {
     println!();
     println!("[metadata] Deploying worker.sh on compute01...");
     let target = vec![ClusterNode {
-        ip: "192.168.56.11".to_string(),
-        expected_hostname: "beamfs-compute01".to_string(),
+        ip: crate::topology::usb().endpoint.clone(),
+        expected_hostname: crate::topology::usb().name.clone(),
         discovered: NodeState {
             reachable: true,
             ..Default::default()

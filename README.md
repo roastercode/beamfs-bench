@@ -108,6 +108,12 @@ the master included. Before a full run the bench checks this layout in
 the libvirt definitions and refuses to run on a cluster that does not
 match it.
 
+Which VMs, and how they are reached, is a topology: `$BEAMFS_BENCH_LAB`,
+or `~/.config/beamfs-bench/lab`, one line per node (name, role, machine,
+`host` or `host:port`, driver, libvirt domain). Without one the bench
+uses the four VMs above, unchanged. `beamfs-bench lab` shows the
+topology in use and probes each node.
+
 The images of the nodes are built by the Yocto layer `yocto-beamfs`;
 the images and the layer used for the v3 report are in its Zenodo
 record.
@@ -133,6 +139,14 @@ commands, options, environment, the lab, the files.
 
 The full record is in [CHANGELOG.md](CHANGELOG.md); its latest entries
 follow.
+
+### [0.21.0] - 2026-12-10
+
+- The lab's nodes come from a topology (`$BEAMFS_BENCH_LAB` or
+  `~/.config/beamfs-bench/lab`); without one, the four VMs as before.
+- An endpoint may be `host:port`, for a node behind a tunnel.
+- `lab` shows the topology in use and probes each node.
+- lifecycle and the pipeline log in as `BEAMFS_BENCH_SSH_USER`.
 
 ### [0.20.3] - 2026-10-24
 

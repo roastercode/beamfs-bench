@@ -118,9 +118,18 @@ pub fn resolve_probs() -> Vec<u32> {
     }
 }
 
-pub const MULTIFS_TARGET_IP: &str = "192.168.56.11"; // compute01 holds the 5 USB sticks (isolation per recadrage R-isolation)
+/// The node that holds the USB FS-test media (isolation per recadrage
+/// R-isolation): the topology's `usb` node.
+#[must_use]
+pub fn multifs_target_ip() -> &'static str {
+    crate::topology::usb().endpoint.as_str()
+}
 pub const REMOTE_WORKER_PATH: &str = "/tmp/beamfs-bench-worker.sh";
-pub const DEFAULT_VM_NAME: &str = "beamfs-compute01";
+/// The libvirt domain of that node.
+#[must_use]
+pub fn default_vm_name() -> &'static str {
+    crate::topology::usb().domain.as_str()
+}
 
 /// Configuration for a multifs run.
 #[derive(Clone, Debug)]
@@ -160,7 +169,7 @@ impl Default for MultifsConfig {
     fn default() -> Self {
         let key_path = crate::lab::ssh_key().to_string();
         Self {
-            vm_name: DEFAULT_VM_NAME.to_string(),
+            vm_name: default_vm_name().to_string(),
             // L5 : fs_list is now built at runtime by usb_health::build_fs_mapping
             // from the actual healthy USB count. Default is empty ; callers
             // (cmd_full, Cli::Multifs) populate it after Phase 0.0a probing.
@@ -169,7 +178,7 @@ impl Default for MultifsConfig {
             injector: "emufi".to_string(),
             run_dir_prefix: "beamfs-bench-multifs".to_string(),
             ssh_user: crate::lab::ssh_user().to_string(),
-            master_ip: MULTIFS_TARGET_IP.to_string(),
+            master_ip: multifs_target_ip().to_string(),
             ssh_key_path: key_path,
             auto_confirm: false,
             dry_run: false,

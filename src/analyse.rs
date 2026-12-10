@@ -30,7 +30,7 @@ use crate::cluster;
 use crate::devices;
 use crate::forensics::{self, Scope};
 use crate::forensics_host;
-use crate::multifs::{self, MultifsConfig, DEFAULT_VM_NAME};
+use crate::multifs::{self, default_vm_name, MultifsConfig};
 use crate::usb_health::SlotVerdict;
 
 /// Configuration for an analyse run.
@@ -64,7 +64,7 @@ impl Default for AnalyseConfig {
             dry_run: false,
             make_tarball: true,
             bpftrace_host: false,
-            vm_name: DEFAULT_VM_NAME.to_string(),
+            vm_name: default_vm_name().to_string(),
             injector: "emufi".to_string(),
             usb_verdicts: Vec::new(),
         }
@@ -176,7 +176,7 @@ pub fn run(cfg: &AnalyseConfig) -> Result<i32> {
     // We use a synthetic ClusterNode list with all 4 nodes flagged reachable
     // so deploy_worker_all attempts each one. discover_cluster afterwards
     // will report the real reachability state.
-    let bootstrap_nodes: Vec<crate::cluster::ClusterNode> = crate::cluster::CLUSTER_NODES
+    let bootstrap_nodes: Vec<crate::cluster::ClusterNode> = crate::cluster::cluster_nodes()
         .iter()
         .map(|(ip, hostname)| crate::cluster::ClusterNode {
             ip: ip.to_string(),

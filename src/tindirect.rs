@@ -59,7 +59,7 @@ pub struct TindirectObservation {
 
 fn ssh_target() -> Result<SshTarget> {
     let key = crate::lab::ssh_key().to_string();
-    Ok(SshTarget::new(crate::lab::ssh_user(), "192.168.56.11", &key))
+    Ok(SshTarget::new(crate::lab::ssh_user(), &crate::topology::usb().endpoint, &key))
 }
 
 fn ts_tag() -> String {
@@ -131,8 +131,8 @@ pub fn run(injector: &str) -> Result<i32> {
     println!();
     println!("[tindirect] Deploying worker.sh on compute01 (FS-test victim node)...");
     let target_node = vec![crate::cluster::ClusterNode {
-        ip: "192.168.56.11".to_string(),
-        expected_hostname: "beamfs-compute01".to_string(),
+        ip: crate::topology::usb().endpoint.clone(),
+        expected_hostname: crate::topology::usb().name.clone(),
         discovered: crate::cluster::NodeState {
             reachable: true,
             ..Default::default()

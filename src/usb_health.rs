@@ -33,8 +33,6 @@ use std::os::unix::fs::FileTypeExt;
 /// libvirt URI used by the bench (matches lifecycle.rs convention).
 const LIBVIRT_URI: &str = "qemu:///system";
 
-/// VM that holds the USB pass-through devices (per R-isolation R21).
-const USB_HOLDER_VM: &str = "beamfs-compute01";
 
 /// Filesystem priority for runtime mapping construction (L5).
 ///
@@ -114,14 +112,17 @@ struct DiskEntry {
 /// Err with a multi-line diagnostic when the count differs.
 pub fn run() -> Result<Vec<SlotVerdict>> {
     println!("[0.0a] USB pre-flight (host-side block device audit)...");
+    // The domain that holds the USB pass-through devices (per
+    // R-isolation R21): the topology's `usb` node.
+    let usb_holder_vm = crate::topology::usb().domain.as_str();
 
-    let xml = dumpxml(USB_HOLDER_VM)
-        .with_context(|| format!("virsh dumpxml {USB_HOLDER_VM}"))?;
+    let xml = dumpxml(usb_holder_vm)
+        .with_context(|| format!("virsh dumpxml {usb_holder_vm}"))?;
     let disks = parse_block_disks(&xml);
 
     if disks.is_empty() {
         return Err(anyhow!(
-            "no <disk type='block'> entries found in {USB_HOLDER_VM} XML \
+            "no <disk type='block'> entries found in {usb_holder_vm} XML \
              (USB pass-through declarations missing)"
         ));
     }
@@ -153,7 +154,7 @@ pub fn run() -> Result<Vec<SlotVerdict>> {
             })
             .collect();
         return Err(anyhow!(
-            "USB pre-flight FAIL : {healthy} healthy slots out of {declared}              declared in {USB_HOLDER_VM} libvirt XML.\n             Dead/unreachable slots :\n{}\n             Action : either replace dead USB sticks (re-plug + verify with              `lsblk -o NAME,RO,TRAN,MODEL,SERIAL`) or remove the dead slots              from the libvirt XML (virsh edit {USB_HOLDER_VM}) so the bench              matches the physical reality.",
+            "USB pre-flight FAIL : {healthy} healthy slots out of {declared}              declared in {usb_holder_vm} libvirt XML.\n             Dead/unreachable slots :\n{}\n             Action : either replace dead USB sticks (re-plug + verify with              `lsblk -o NAME,RO,TRAN,MODEL,SERIAL`) or remove the dead slots              from the libvirt XML (virsh edit {usb_holder_vm}) so the bench              matches the physical reality.",
             dead_lines.join("\n"),
         ));
     }

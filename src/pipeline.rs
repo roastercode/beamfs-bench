@@ -69,18 +69,14 @@ const YOCTO_ONLY_SOURCES: &[&str] = &[
     "rs_decode_internal.h",
 ];
 
-const VM_NAMES: &[&str] = &[
-    "beamfs-master",
-    "beamfs-compute01",
-    "beamfs-compute02",
-    "beamfs-compute03",
-];
-const VM_IPS: &[&str] = &[
-    "192.168.56.10",
-    "192.168.56.11",
-    "192.168.56.12",
-    "192.168.56.13",
-];
+/// The libvirt domains, in the topology's order (see `crate::topology`).
+fn vm_names() -> &'static [&'static str] {
+    crate::topology::domains()
+}
+/// Their endpoints, in the same order.
+fn vm_ips() -> &'static [&'static str] {
+    crate::topology::endpoints()
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PipelineManifest {
@@ -135,6 +131,7 @@ fn git_head_sha(repo: &str) -> Result<String> {
 
 fn ssh_exec(ip: &str, cmd: &str) -> Result<String> {
     let out = Command::new("ssh")
+        .args(crate::topology::port_args(ip))
         .args([
             "-T",
             "-i",
@@ -145,7 +142,7 @@ fn ssh_exec(ip: &str, cmd: &str) -> Result<String> {
             "ConnectTimeout=10",
             "-o",
             "BatchMode=yes",
-            &format!("hpcadmin@{ip}"),
+            &format!("{}@{}", crate::lab::ssh_user(), crate::topology::host_of(ip)),
             cmd,
         ])
         .stdin(Stdio::null())
@@ -405,7 +402,7 @@ pub fn redeploy_4_vms() -> Result<BTreeMap<String, String>> {
     // libvirt XML BEFORE destroy. Pins the cp target to whatever libvirt
     // is actually configured to use, instead of assuming <vm>.beamfs.
     let mut resolved: BTreeMap<String, String> = BTreeMap::new();
-    for vm in VM_NAMES {
+    for vm in vm_names() {
         let path =
             resolve_vda_source(vm).with_context(|| format!("resolve vda source for {vm}"))?;
         println!("  {vm} : resolved vda source = {path}");
@@ -419,7 +416,7 @@ pub fn redeploy_4_vms() -> Result<BTreeMap<String, String>> {
     // if none. We want rc=1 (none). exit 0 means a process still holds
     // the FD, which would corrupt cp.
     let _ = Command::new("sync").status();
-    for vm in VM_NAMES {
+    for vm in vm_names() {
         let path = &resolved[*vm];
         let st = Command::new("sudo")
             .args(["fuser", "-s", path])
@@ -437,7 +434,7 @@ pub fn redeploy_4_vms() -> Result<BTreeMap<String, String>> {
         sha256_file(Path::new(crate::lab::canonical_image())).context("hash canonical .beamfs")?;
     println!("  canonical .beamfs sha256: {canonical_sha}");
 
-    for vm in VM_NAMES {
+    for vm in vm_names() {
         let dst = &resolved[*vm];
         let st = Command::new("sudo")
             .args(["cp", crate::lab::canonical_image(), dst])
@@ -496,7 +493,7 @@ pub fn verify_kernel_identity_in_vm() -> Result<Vec<(String, String)>> {
     let mut stamps = Vec::new();
     let mut first: Option<String> = None;
 
-    for (i, ip) in VM_IPS.iter().enumerate() {
+    for (i, ip) in vm_ips().iter().enumerate() {
         let out =
             ssh_exec(ip, "cat /proc/version").with_context(|| format!("ssh {ip} /proc/version"))?;
         let stamp = out.trim().to_string();
@@ -513,7 +510,7 @@ pub fn verify_kernel_identity_in_vm() -> Result<Vec<(String, String)>> {
         if builtin.trim() == "0" {
             bail!(
                 "{} ({ip}): beamfs is not builtin in the running kernel",
-                VM_NAMES[i]
+                vm_names()[i]
             );
         }
 
@@ -522,17 +519,17 @@ pub fn verify_kernel_identity_in_vm() -> Result<Vec<(String, String)>> {
             Some(f) if *f != stamp => {
                 bail!(
                     "kernel skew: {} ({ip}) booted\n  {stamp}\nwhile {} booted\n  {f}",
-                    VM_NAMES[i],
-                    VM_NAMES[0]
+                    vm_names()[i],
+                    vm_names()[0]
                 );
             }
             _ => {}
         }
 
-        stamps.push((VM_NAMES[i].to_string(), stamp));
+        stamps.push((vm_names()[i].to_string(), stamp));
         println!(
             "  {} ({ip}) builtin, same build as {}",
-            VM_NAMES[i], VM_NAMES[0]
+            vm_names()[i], vm_names()[0]
         );
     }
     Ok(stamps)
@@ -545,7 +542,7 @@ pub fn verify_dmesg_clean() -> Result<()> {
     println!("[pipeline 8.1] verify dmesg clean on 4 nodes");
     let pat = "BUG\\|Oops\\|general protection\\|Kernel panic\\|stack-protector";
     let mut total = 0usize;
-    for (i, ip) in VM_IPS.iter().enumerate() {
+    for (i, ip) in vm_ips().iter().enumerate() {
         let cmd = format!("sudo dmesg | grep -E -c '{pat}' || true");
         let out = ssh_exec(ip, &cmd)?;
         let n: usize = out.trim().parse().unwrap_or(0);
@@ -553,11 +550,11 @@ pub fn verify_dmesg_clean() -> Result<()> {
             let detail = ssh_exec(ip, &format!("sudo dmesg | grep -E '{pat}' | head -20"))?;
             bail!(
                 "dmesg DIRTY on {} ({ip}): {n} matches\n{detail}",
-                VM_NAMES[i]
+                vm_names()[i]
             );
         }
         total += n;
-        println!("  {} ({ip}) clean", VM_NAMES[i]);
+        println!("  {} ({ip}) clean", vm_names()[i]);
     }
     println!("  total kernel crash markers: {total}");
     Ok(())

@@ -46,12 +46,10 @@ use crate::forensics::Scope;
 use std::fmt::Write;
 use std::io::Write as IoWrite;
 
-const VM_NAMES: &[&str] = &[
-    "beamfs-master",
-    "beamfs-compute01",
-    "beamfs-compute02",
-    "beamfs-compute03",
-];
+/// The libvirt domains, in the topology's order (see `crate::topology`).
+fn vm_names() -> &'static [&'static str] {
+    crate::topology::domains()
+}
 
 const BPFTRACE_PID_FILE: &str = "/tmp/beamfs-bench-bpftrace.pid";
 const BPFTRACE_LOG_FILE: &str = "/tmp/beamfs-bench-bpftrace.log";
@@ -103,7 +101,7 @@ pub fn pre_capture_host(
     capture_to(&host_dir, "lsusb.log", "lsusb 2>&1");
     capture_to(&host_dir, "virsh-list.log", "virsh -c qemu:///system list --all 2>&1");
 
-    for vm in VM_NAMES {
+    for vm in vm_names() {
         let cmd = format!("virsh -c qemu:///system dumpxml {vm} 2>&1");
         capture_to(&host_dir, &format!("virsh-dumpxml-{vm}.xml"), &cmd);
     }
@@ -317,12 +315,10 @@ fn repos() -> [(&'static str, &'static str); 3] {
     ]
 }
 
-const VM_IPS: &[(&str, &str)] = &[
-    ("beamfs-master",    "192.168.56.10"),
-    ("beamfs-compute01", "192.168.56.11"),
-    ("beamfs-compute02", "192.168.56.12"),
-    ("beamfs-compute03", "192.168.56.13"),
-];
+/// (domain, endpoint) per node.
+fn vm_ips() -> &'static [(&'static str, &'static str)] {
+    crate::topology::vms()
+}
 
 
 fn ssh_capture(ip: &str, remote_cmd: &str) -> String {
@@ -356,9 +352,11 @@ fn ssh_capture(ip: &str, remote_cmd: &str) -> String {
     };
 
     let cmd = format!(
-        "ssh -i {key} -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=5 -o LogLevel=ERROR {user}@{ip} 'echo {b64} | base64 -d | bash -s' 2>&1",
+        "ssh -i {key} -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=5 -o LogLevel=ERROR {port}{user}@{host} 'echo {b64} | base64 -d | bash -s' 2>&1",
         key = crate::lab::ssh_key(),
-        user = crate::lab::ssh_user()
+        user = crate::lab::ssh_user(),
+        host = crate::topology::host_of(ip),
+        port = crate::topology::port_opt(ip)
     );
     run_host(&cmd).unwrap_or_else(|e| format!("ssh capture failed: {e:#}"))
 }
@@ -449,7 +447,7 @@ fn capture_vm_rootfs_format(host_dir: &Path) {
     out.push('\n');
 
     // Per-VM: resolve vda source via libvirt XML, then qemu-img info + sha256.
-    for vm in VM_NAMES {
+    for vm in vm_names() {
         writeln!(out, "=== {vm} (vda) ===").unwrap();
         let path = match crate::pipeline::resolve_vda_source(vm) {
             Ok(p) => p,
@@ -496,7 +494,7 @@ fn capture_vm_rootfs_format(host_dir: &Path) {
 /// host-side reference (lsmod, modinfo head).
 fn capture_identity_per_node(host_dir: &Path) {
     println!("[pre]    Host capture: identity per node (4 SSH probes)");
-    for (vm, ip) in VM_IPS {
+    for (vm, ip) in vm_ips() {
         let remote = r#"
 echo "=== uname -r ==="
 uname -r
@@ -519,7 +517,7 @@ lsmod | grep -E 'beamfs|reed_solomon|emufi'
 /// Reproducibility baseline.
 fn capture_vm_runtime_state(host_dir: &Path) {
     println!("[pre]    Host capture: VM runtime state (4 SSH probes)");
-    for (vm, ip) in VM_IPS {
+    for (vm, ip) in vm_ips() {
         let remote = r#"
 echo "=== df -h ==="
 df -h 2>&1
@@ -553,7 +551,7 @@ cat /etc/os-release 2>&1
 /// Capture full modinfo for beamfs, `reed_solomon`, radfi on each node.
 fn capture_vm_modinfo(host_dir: &Path) {
     println!("[pre]    Host capture: modinfo per node (4 SSH probes)");
-    for (vm, ip) in VM_IPS {
+    for (vm, ip) in vm_ips() {
         let remote = r#"
 for mod in beamfs reed_solomon emufi; do
     echo "=== modinfo $mod ==="

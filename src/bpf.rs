@@ -32,7 +32,7 @@ use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::cluster::CLUSTER_NODES;
+use crate::cluster::cluster_nodes;
 use crate::ssh::SshTarget;
 
 /// Where the script is dropped on the node before it is attached.
@@ -162,14 +162,14 @@ impl Target {
         if s.eq_ignore_ascii_case("host") {
             return Ok(Self::Host);
         }
-        for (ip, name) in CLUSTER_NODES {
+        for (ip, name) in cluster_nodes() {
             if s == *ip || s == *name || name.ends_with(s) {
                 return Ok(Self::Node((*ip).to_string()));
             }
         }
         bail!(
             "unknown target {s}; use host, or one of {}",
-            CLUSTER_NODES
+            cluster_nodes()
                 .iter()
                 .map(|(_, n)| (*n).to_string())
                 .collect::<Vec<_>>()
@@ -182,7 +182,7 @@ impl Target {
     pub fn label(&self) -> String {
         match self {
             Self::Host => "host".to_string(),
-            Self::Node(ip) => CLUSTER_NODES
+            Self::Node(ip) => cluster_nodes()
                 .iter()
                 .find(|(a, _)| a == ip)
                 .map_or_else(|| ip.clone(), |(_, n)| (*n).to_string()),

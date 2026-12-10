@@ -54,8 +54,6 @@ const FS_TARGETS: &[(&str, &str)] = &[
     ("beamfs",   "vdg"),
 ];
 
-const COMPUTE01_VM: &str = "beamfs-compute01";
-const COMPUTE01_IP: &str = "192.168.56.11";
 
 fn ts_tag() -> String {
     let now = SystemTime::now()
@@ -67,8 +65,8 @@ fn ts_tag() -> String {
 
 fn deploy_worker_to_compute01() -> Result<()> {
     let target = vec![ClusterNode {
-        ip: COMPUTE01_IP.to_string(),
-        expected_hostname: COMPUTE01_VM.to_string(),
+        ip: crate::topology::usb().endpoint.clone(),
+        expected_hostname: crate::topology::usb().name.clone(),
         discovered: NodeState {
             reachable: true,
             ..Default::default()
@@ -88,7 +86,7 @@ fn wait_ssh_compute01(timeout_secs: u64) -> Result<()> {
     let key = crate::lab::ssh_key().to_string();
     let start = std::time::Instant::now();
     loop {
-        if ssh_probe(COMPUTE01_IP, &key) {
+        if ssh_probe(&crate::topology::usb().endpoint, &key) {
             return Ok(());
         }
         if start.elapsed().as_secs() > timeout_secs {
@@ -135,16 +133,16 @@ fn run_scenario(fs: &str, vd: &str, injector: &str) -> Result<CrashObservation> 
     thread::sleep(Duration::from_millis(500));
 
     // Phase 3: virsh destroy compute01 (brutal power-off)
-    println!("  [phase 3/4] virsh destroy {COMPUTE01_VM} (simulating power loss)");
-    let (rc, _, stderr) = virsh_sudo_lenient(&["destroy", COMPUTE01_VM]);
+    println!("  [phase 3/4] virsh destroy {} (simulating power loss)", crate::topology::usb().domain);
+    let (rc, _, stderr) = virsh_sudo_lenient(&["destroy", crate::topology::usb().domain.as_str()]);
     if rc != 0 && !stderr.contains("not running") {
         bail!("virsh destroy failed: rc={rc} stderr={stderr}");
     }
     thread::sleep(Duration::from_secs(1));
 
     // Phase 3b: virsh start
-    println!("  [phase 3/4] virsh start {COMPUTE01_VM}");
-    let (rc, _, stderr) = virsh_sudo_lenient(&["start", COMPUTE01_VM]);
+    println!("  [phase 3/4] virsh start {}", crate::topology::usb().domain);
+    let (rc, _, stderr) = virsh_sudo_lenient(&["start", crate::topology::usb().domain.as_str()]);
     if rc != 0 {
         bail!("virsh start failed: rc={rc} stderr={stderr}");
     }

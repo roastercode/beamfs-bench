@@ -27,13 +27,14 @@ use std::thread;
 use crate::ssh::SshTarget;
 use std::fmt::Write;
 
-/// The 4 cluster nodes. IP/hostname mapping is fixed by the lab topology.
-pub const CLUSTER_NODES: &[(&str, &str)] = &[
-    ("192.168.56.10", "beamfs-master"),
-    ("192.168.56.11", "beamfs-compute01"),
-    ("192.168.56.12", "beamfs-compute02"),
-    ("192.168.56.13", "beamfs-compute03"),
-];
+/// The cluster's nodes as (endpoint, hostname), in the topology's order.
+///
+/// These were four literals; they come from `crate::topology` now, whose
+/// built-in default is exactly those four.
+#[must_use]
+pub fn cluster_nodes() -> &'static [(&'static str, &'static str)] {
+    crate::topology::cluster_nodes()
+}
 
 pub const REMOTE_WORKER_PATH: &str = "/tmp/beamfs-bench-worker.sh";
 
@@ -170,12 +171,12 @@ fn ssh_for(ip: &str) -> Result<SshTarget> {
     Ok(SshTarget::new(crate::lab::ssh_user(), ip, &key_path))
 }
 
-/// Run `discover_cluster` on each of the 4 nodes in parallel.
-/// Returns one `ClusterNode` per entry in `CLUSTER_NODES`.
+/// Run `discover_cluster` on each node in parallel.
+/// Returns one `ClusterNode` per entry in `cluster_nodes()`.
 pub fn discover_cluster() -> Result<Vec<ClusterNode>> {
-    let mut handles = Vec::with_capacity(CLUSTER_NODES.len());
+    let mut handles = Vec::with_capacity(cluster_nodes().len());
 
-    for (ip, hostname) in CLUSTER_NODES {
+    for (ip, hostname) in cluster_nodes() {
         let ip = ip.to_string();
         let hostname = hostname.to_string();
         let h = thread::spawn(move || -> ClusterNode {
@@ -340,7 +341,7 @@ pub fn deploy_worker_all(nodes: &[ClusterNode]) -> Result<Vec<(String, Result<()
                 let local_path = std::env::temp_dir().join(format!(
                     "beamfs-bench-worker-{}-{}.sh",
                     std::process::id(),
-                    ip.replace('.', "_")
+                    ip.replace(['.', ':'], "_")
                 ));
                 std::fs::write(&local_path, *worker)
                     .with_context(|| format!("write local worker for {ip}"))?;

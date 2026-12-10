@@ -11,6 +11,29 @@ on the commit they point to. From the next version on, each version adds
 its entry, written with the change, and the README carries the latest
 entries.
 
+## 0.21.0
+
+- The lab's nodes come from a topology instead of a dozen files:
+  `$BEAMFS_BENCH_LAB`, or `~/.config/beamfs-bench/lab`, one line per node
+  (name, role master/usb/compute, machine, endpoint, driver local/agent,
+  libvirt domain). Without a file the built-in default is the four nodes
+  as they were, and a run is unchanged. A file that cannot be read stops
+  the harness before it touches a node (`topology.rs`).
+- An endpoint may carry a port, `host:port`, for a node reached through
+  a tunnel: `SshTarget` passes it as `-p`, to ssh and to `rsync -e`, and
+  so do the commands built by hand in pipeline, lifecycle,
+  forensics_host and mega.
+- The master, the node holding the USB media and the cluster's machine
+  are read from the topology: cluster, lifecycle, pipeline, forensics,
+  forensics_host, bitrot, tindirect, fsck, metadata, crash, multifs,
+  usb_health, trace, mega and lab no longer name them.
+- `lab`: the topology in use, where it was read from, and one ssh probe
+  per node; it needs neither sudo nor the checkpoint.
+- The ssh probe of lifecycle and the ssh of the pipeline log in as
+  `BEAMFS_BENCH_SSH_USER`; they used `hpcadmin` whatever it said.
+- A topology with nodes driven by the Mac's agent is refused by
+  lifecycle; that driver comes in 0.22.0.
+
 ## 0.20.3
 
 - README: 0.17.0 to 0.19.1 are dated by 0.19.2, the version that shipped

@@ -15,14 +15,18 @@ pub struct SshTarget {
     pub user: String,
     pub host: String,
     pub key_path: String,
+    /// Port when the node is not on 22 (a tunnel), from `host:port`.
+    pub port: Option<u16>,
 }
 
 impl SshTarget {
     pub fn new(user: &str, host: &str, key_path: &str) -> Self {
+        let (host, port) = crate::topology::split_endpoint(host);
         Self {
             user: user.to_string(),
             host: host.to_string(),
             key_path: key_path.to_string(),
+            port,
         }
     }
 
@@ -32,7 +36,7 @@ impl SshTarget {
     ///   -o LogLevel=ERROR
     ///   -i <`key_path`>
     fn opts(&self) -> Vec<String> {
-        vec![
+        let mut o: Vec<String> = vec![
             "-o".into(),
             "StrictHostKeyChecking=no".into(),
             "-o".into(),
@@ -41,7 +45,13 @@ impl SshTarget {
             "LogLevel=ERROR".into(),
             "-i".into(),
             self.key_path.clone(),
-        ]
+        ];
+        // A tunnelled node: the port is an option, before the destination.
+        if let Some(p) = self.port {
+            o.push("-p".into());
+            o.push(p.to_string());
+        }
+        o
     }
 
     fn user_at_host(&self) -> String {
@@ -147,5 +157,22 @@ impl SshTarget {
             ));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SshTarget;
+
+    /// A tunnelled node keeps its address bare and its port in `-p`,
+    /// before the destination, as ssh and `rsync -e` want it.
+    #[test]
+    fn a_port_travels_as_an_option() {
+        let t = SshTarget::new("hpcadmin", "127.0.0.1:2301", "/k");
+        assert_eq!(t.user_at_host(), "hpcadmin@127.0.0.1");
+        assert!(t.opts().windows(2).any(|w| w[0] == "-p" && w[1] == "2301"));
+        let d = SshTarget::new("hpcadmin", "192.168.56.10", "/k");
+        assert_eq!(d.user_at_host(), "hpcadmin@192.168.56.10");
+        assert!(!d.opts().iter().any(|x| x == "-p"));
     }
 }

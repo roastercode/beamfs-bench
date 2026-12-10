@@ -136,8 +136,8 @@ pub fn run(injector: &str) -> Result<i32> {
 
     println!("[fsck] Deploying worker on compute01...");
     let target = vec![ClusterNode {
-        ip: "192.168.56.11".to_string(),
-        expected_hostname: "beamfs-compute01".to_string(),
+        ip: crate::topology::usb().endpoint.clone(),
+        expected_hostname: crate::topology::usb().name.clone(),
         discovered: NodeState {
             reachable: true,
             ..Default::default()
