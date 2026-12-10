@@ -140,6 +140,11 @@ commands, options, environment, the lab, the files.
 The full record is in [CHANGELOG.md](CHANGELOG.md); its latest entries
 follow.
 
+### [0.21.1] - 2026-12-10
+
+- Over ssh the bell rings at the operator's terminal (BEL), not on the
+  station's speakers; `BEAMFS_BELL` forces either.
+
 ### [0.21.0] - 2026-12-10
 
 - The lab's nodes come from a topology (`$BEAMFS_BENCH_LAB` or

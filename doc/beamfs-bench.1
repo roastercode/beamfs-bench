@@ -487,6 +487,11 @@ Stay quiet for a whole shell. See
 .B THE BELL
 below.
 .TP
+.B BEAMFS_BELL
+local rings the station's speakers, terminal sends the BEL character to
+the terminal the run is driven from. Unset: terminal when the run is
+reached over ssh, local otherwise.
+.TP
 .B BEAMFS_BENCH_LAB
 The lab topology, one line per node: name, role (master, usb or
 compute), machine, endpoint (host, or host:port for a node behind a
@@ -542,6 +547,10 @@ another or when the sound would come out of the wrong machine.
 When this is packaged, one of those players belongs in the dependencies
 as a suggests rather than a requires: the tool works without one.
 
+.PP
+Over ssh the chime is the BEL character, sent with the output every
+four seconds until Return: the station's speakers are not where the
+operator is. The terminal at the far end sounds it.
 .SH FILES
 .TP
 .I Documentation/runs/manifest-*.json

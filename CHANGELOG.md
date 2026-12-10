@@ -11,6 +11,14 @@ on the commit they point to. From the next version on, each version adds
 its entry, written with the change, and the README carries the latest
 entries.
 
+## 0.21.1
+
+- The bell rings at the operator's terminal when the run is reached over
+  ssh: the BEL character goes out with the output every four seconds
+  until Return, as the chime did, and the far end sounds it. The lab is
+  driven from the Mac, and spartian's speakers are a screen nobody
+  watches. `BEAMFS_BELL=local` or `terminal` forces one or the other.
+
 ## 0.21.0
 
 - The lab's nodes come from a topology instead of a dozen files:
